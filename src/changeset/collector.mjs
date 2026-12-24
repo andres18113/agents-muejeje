@@ -1,7 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { GIT_COMMAND_TIMEOUT_MS, runGitCommand } from "../git-command.mjs";
-import { CUSTODY_KINDS, custodyKindOf } from "../write-custody.mjs";
 import { decodePathForDisplay, encodePath, parsePorcelainV2 } from "./porcelain-parser.mjs";
 import {
   pathBytesEndWithSeparator,
@@ -245,7 +244,7 @@ async function verifyCustodyExpectation(readOwnership, canonicalRepositoryKey, e
     if (record.executionId !== expectation.executionId) {
       indeterminate("coherent_admission_lost", "ownership belongs to " + record.executionId);
     }
-    if (custodyKindOf(record) !== CUSTODY_KINDS.COHERENT_REVIEW) {
+    if (record.custodyKind !== "coherent-review") {
       indeterminate("coherent_admission_lost", "ownership is not a coherent review");
     }
     if (TERMINAL_CUSTODY_STATES.has(record.state)) {

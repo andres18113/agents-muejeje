@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -37,12 +38,12 @@ export function isForbiddenControlByte(byte) {
 }
 
 export function listTrackedDiffableFiles(root) {
-  const output = execFileSync("git", ["ls-files", "-z"], {
+  const output = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
     cwd: root,
     encoding: "utf8",
     windowsHide: true
   });
-  return output.split("\0").filter(Boolean).filter(isExpectedDiffableText).sort();
+  return output.split("\0").filter(Boolean).filter(isExpectedDiffableText).filter(f => existsSync(path.join(root, f))).sort();
 }
 
 /**
@@ -79,7 +80,7 @@ async function main() {
       "Tracked source/text files contain raw control characters; use source escapes instead:\n" + shown
     );
   }
-  console.log("Tracked diffable source/text files contain no raw control characters.");
+  console.log("Local diffable source/text files contain no raw control characters.");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {

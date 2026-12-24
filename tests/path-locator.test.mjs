@@ -117,7 +117,7 @@ test("an untracked directory is detected on raw bytes, not on the encoded spelli
 });
 
 test("the two files are distinct on a real filesystem and digest differently", posixOnly, async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "claude-agents-path-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "agents-muejeje-path-"));
   try {
     const rawLocator = Buffer.concat([Buffer.from(root, "utf8"), Buffer.of(0x2f), RAW_NON_UTF8]);
     const lookalikeLocator = path.join(root, HEX_LOOKALIKE);

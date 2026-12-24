@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agents-muejeje",
+  "version": "0.5.0",
+  "description": "Delegate goals to the local Claude Code CLI or Codex App Server and follow native sessions.",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Agents Muejeje",
+        "shortDescription": "Delegate to Claude Code and Codex from your workspace.",
+        "category": "Developer Tools",
+        "logo": "./assets/logo.svg",
+        "composerIcon": "./assets/logo.svg"
+      }
+    }
+  }
+}

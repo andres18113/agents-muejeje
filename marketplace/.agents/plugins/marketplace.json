@@ -1,0 +1,12 @@
+{
+  "name": "muejeje",
+  "interface": { "displayName": "Muejeje" },
+  "plugins": [
+    {
+      "name": "agents-muejeje",
+      "source": { "source": "local", "path": "./plugins/agents-muejeje" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

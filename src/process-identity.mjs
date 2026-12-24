@@ -12,7 +12,7 @@ import path from "node:path";
  * not corrupt custody, but it does block admission for a live process.
  *
  * Twenty seconds gives roughly four times the worst observed startup while
- * staying finite and far below any profile timeout. It is a liveness budget,
+ * staying finite and far below the command timeout. It is a liveness budget,
  * never a correctness one: exceeding it still yields AMBIGUOUS and is never
  * converted into ALIVE or DEAD.
  */

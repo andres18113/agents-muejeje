@@ -165,7 +165,7 @@ test("a fixed descriptor produces a stable golden identity", () => {
   // digest - fails here rather than silently invalidating every stored receipt.
   assert.equal(
     computeChangeSetId(build()),
-    "cs1:9220561def5a3500e513d702c75d25fe2807f7f35026813e51fe1b1f94f1c54e"
+    "cs1:c310d8df0f3fc0dd9ed238622330407260bf3ab77083e9935bccba5fbbd0bc0b"
   );
   assert.equal(changeSetIdFor(build()).changeSetId, computeChangeSetId(build()));
 });

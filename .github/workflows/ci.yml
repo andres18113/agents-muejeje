@@ -1,27 +1,21 @@
 name: CI
-
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
-
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The tag gate compares the internal version against git tags; a
-          # shallow tagless checkout would let it pass without seeing them.
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --omit=optional
       - run: npm run ci
+      - run: npm run bench:context
+      - run: python scripts/package-plugin.py

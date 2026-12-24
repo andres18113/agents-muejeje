@@ -147,9 +147,9 @@ export async function resolveReviewTargetContext(spec, { cwd, runGit, objectForm
  * taken against an older change set can still be found once the repository has
  * moved on.
  */
-export function reviewScopeKey({ agentType, targetSpec }) {
+export function reviewScopeKey({ provider, targetSpec }) {
   const spec = validateReviewTargetSpec(targetSpec) || NO_REVIEW_TARGET;
   return spec.kind === "none"
-    ? agentType + "\0none"
-    : agentType + "\0ref\0" + spec.ref;
+    ? provider + "\0none"
+    : provider + "\0ref\0" + spec.ref;
 }

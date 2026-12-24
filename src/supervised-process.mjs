@@ -27,9 +27,7 @@ import {
  * ChildProcess handle remains safe when that durable identity is unavailable;
  * a PID-only taskkill never is.
  *
- * The Windows identity gate, the taskkill helper lifecycle and the exact-handle
- * request are not implemented here: they are the shared process/ primitives, so
- * Git and Claude terminate through one implementation with one set of proofs.
+ * Windows termination uses the identity and handle checks in process/.
  */
 
 // Fixed close-proof grace once forced termination begins. It is separate from

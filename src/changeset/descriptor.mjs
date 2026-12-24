@@ -19,7 +19,7 @@ import { validateReviewTargetContext } from "./target.mjs";
  * never case-insensitive: those all make identity depend on the machine.
  */
 
-export const CHANGE_SET_SCHEMA = "claude-agents-mcp/change-set/v1";
+export const CHANGE_SET_SCHEMA = "agents-muejeje/change-set/v1";
 export const CHANGE_SET_ID_PREFIX = "cs1";
 
 export const SECTION_NAMES = Object.freeze([

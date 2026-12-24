@@ -26,8 +26,8 @@ export const MAX_GIT_OUTPUT_BYTES = 64 * 1024;
 export const GIT_COMMAND_TIMEOUT_MS = 3 * 60 * 1000;
 
 /**
- * Orchestration Git is an external execution boundary, exactly like the Claude
- * child. It gets an explicit compatibility allowlist rather than the parent
+ * Git runs in its own
+ * child process. An explicit allowlist limits the inherited
  * environment, so unrelated secret-bearing variables (tokens, cloud
  * credentials, CI secrets) are not handed to Git or to anything Git starts.
  *

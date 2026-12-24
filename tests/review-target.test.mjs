@@ -168,24 +168,24 @@ test("context validation ties resolution, commit and spec together", () => {
 
 test("the review scope key is stable across repository state and distinguishes targets", () => {
   const withMain = reviewScopeKey({
-    agentType: "code-review",
+    provider: "claude",
     targetSpec: reviewTargetSpec({ ref: "refs/heads/main", source: "request" })
   });
   // Provenance must not split the scope: the same ref inherited from a worktree
   // is the same review scope as the same ref supplied by hand.
   const inherited = reviewScopeKey({
-    agentType: "code-review",
+    provider: "claude",
     targetSpec: reviewTargetSpec({ ref: "refs/heads/main", source: "worktree-metadata" })
   });
   assert.equal(withMain, inherited);
 
   assert.notEqual(withMain, reviewScopeKey({
-    agentType: "security-review",
+    provider: "codex",
     targetSpec: reviewTargetSpec({ ref: "refs/heads/main", source: "request" })
   }));
   assert.notEqual(withMain, reviewScopeKey({
-    agentType: "code-review",
+    provider: "claude",
     targetSpec: reviewTargetSpec({ ref: "refs/heads/other", source: "request" })
   }));
-  assert.notEqual(withMain, reviewScopeKey({ agentType: "code-review", targetSpec: NO_REVIEW_TARGET }));
+  assert.notEqual(withMain, reviewScopeKey({ provider: "claude", targetSpec: NO_REVIEW_TARGET }));
 });

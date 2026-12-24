@@ -1,4 +1,7 @@
 node_modules/
 npm-debug.log*
-tests/fixtures/*.exe
-run-logs/
+
+dist/
+
+/marketplace/plugins/agents-muejeje/src/
+/marketplace/plugins/agents-muejeje/LICENSE
