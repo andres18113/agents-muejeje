@@ -1,20 +1,22 @@
 # Agents Muejeje
 
-Plugin local para Codex y Claude Code. Delega objetivos, contrasta revisiones independientes y recupera solo la parte de cada respuesta que necesitas.
-El motor envía el objetivo sin añadir roles ni prompts de personalidad. El proveedor
-elige su flujo de trabajo dentro de los permisos concedidos.
+Agents Muejeje is a local plugin for Codex and Claude Code. Delegate a task to
+the other agent, compare independent reviews, or retrieve a specific passage
+from a long answer. The plugin sends your goal without adding a role or
+personality prompt. Each provider chooses its own workflow within the
+permissions you grant.
 
-## Instalación desde el ZIP o el repositorio
+## Installation
 
-Necesitas Node.js 22.13 o posterior y los ejecutables
-nativos que vayas a usar en el PATH. Autentícate con cada CLI por su vía habitual.
-Git es necesario para editar o emitir recibos. Se probaron Codex 0.180.0 y Claude
-Code 2.1.358.
+You need Node.js 22.13 or later. Put the native CLIs you plan to use on your
+`PATH` and sign in to each one. Git is required for edits and review receipts.
+We tested Codex 0.180.0 and Claude Code 2.1.358.
 
-Descomprime el ZIP. Si trabajas desde el repositorio, ejecuta primero
-`npm ci --omit=optional` para preparar el paquete. Usa la carpeta que contiene `marketplace/` para los comandos de instalación.
+If you downloaded the ZIP, extract it. If you cloned the repository, run
+`npm ci --omit=optional` to prepare the plugin. Run the commands below from
+the directory that contains `marketplace/`.
 
-### Desde Codex
+### Codex
 
 ```sh
 codex plugin marketplace add ./marketplace
@@ -22,226 +24,245 @@ codex plugin add agents-muejeje@muejeje
 codex mcp list
 ```
 
-Comprueba que aparece `muejeje` y abre una sesión nueva. El plugin usa las CLI
-locales. No instala perfiles, scripts de inicio ni modelos. Al actualizar,
-vuelve a preparar el paquete y ejecuta de nuevo `codex plugin add agents-muejeje@muejeje`.
-Para retirarlo, usa `codex plugin remove agents-muejeje@muejeje`.
+Check that `muejeje` is enabled, then open a new Codex session. The plugin
+uses your local CLIs and leaves your profiles, startup scripts, and models
+unchanged.
 
-### Desde Claude Code
+To update, prepare the new package and run
+`codex plugin add agents-muejeje@muejeje` again. To uninstall, run
+`codex plugin remove agents-muejeje@muejeje`.
 
-Carga la misma carpeta de plugin para una sesión, sin editar la configuración del proyecto.
+### Claude Code
+
+Load the same plugin directory for one session without editing the project
+configuration.
 
 ```sh
 claude --plugin-dir ./marketplace/plugins/agents-muejeje
 ```
 
-La skill opcional `muejeje` describe cómo pedir revisiones, delegar y recuperar
-trabajos. El MCP funciona por sí solo. En Claude Code, la delegación sin
-proveedor explícito elige Codex. En Codex elige Claude.
+The optional `muejeje` skill explains how to request reviews, delegate work,
+and recover jobs. The MCP server also works on its own. If you omit the
+provider, Claude Code delegates to Codex and Codex delegates to Claude.
 
-## Ejemplos
+## Example requests
 
-> Delega en Claude una revisión del diff con recibo. Devuélveme primero la respuesta
-> literal de Claude y después tu evaluación de los hallazgos.
+> Ask Claude to review the diff and issue a receipt. Show me Claude's exact
+> response first, then give me your assessment of the findings.
 
-> Pide a Claude que implemente la validación en un worktree. Mientras trabaja,
-> consulta los modelos disponibles en Codex. Cuando termine, pide a Codex una
-> revisión con recibo en el worktree que devolvió Claude. No integres los cambios.
+> Ask Claude to implement input validation in a worktree. While it works,
+> check which Codex models are available. Once Claude finishes, have Codex
+> review the returned worktree and issue a receipt. Leave the changes unmerged.
 
-> Contrasta este cambio con Claude y Codex mediante compare. Comprueba los
-> hallazgos críticos y señala dónde discrepan. Lee solo la evidencia necesaria.
+> Use compare to have Claude and Codex review this change. Verify critical
+> findings against the source and show me where the reviewers disagree.
+> Retrieve only the evidence you need.
 
-> Retoma el último trabajo de este proyecto. Busca "timeout" en su respuesta
-> y tráeme un máximo de 300 tokens alrededor del hallazgo.
+> Find the latest job for this project. Search its reply for "timeout" and
+> show me up to 300 tokens around the match.
 
-## Proveedores
+## Providers
 
-| `provider` | `transport` | Capacidades |
+| `provider` | `transport` | Capabilities |
 | --- | --- | --- |
-| `claude` | `cli` | [Claude Code](https://code.claude.com/docs/en/cli-reference) con `--print`, `--output-format stream-json`, `--session-id` o `--resume`. Modelo y esfuerzo opcionales. |
-| `codex` | `app-server` | [App Server](https://developers.openai.com/codex/app-server/) por stdio. Descubre modelos, esfuerzos y skills, abre o reanuda hilos y admite `turn/steer` y `turn/interrupt`. |
-| `codex` | `sdk` | [SDK oficial de TypeScript](https://developers.openai.com/codex/sdk/). Usa `startThread`, `resumeThread`, `runStreamed` y `AbortSignal` con el ejecutable local. |
+| `claude` | `cli` | [Claude Code](https://code.claude.com/docs/en/cli-reference) uses `--print`, `--output-format stream-json`, and either `--session-id` or `--resume`. Model and effort are optional. |
+| `codex` | `app-server` | [App Server](https://developers.openai.com/codex/app-server/) over stdio discovers models, reasoning effort levels, and skills. It starts and resumes threads and supports `turn/steer` and `turn/interrupt`. |
+| `codex` | `sdk` | The [official TypeScript SDK](https://developers.openai.com/codex/sdk/) uses `startThread`, `resumeThread`, `runStreamed`, and `AbortSignal` with your local executable. |
 
-Para el proveedor Codex, el transporte predeterminado
-es App Server. `requires` filtra por capacidades declaradas en el registro. Por ejemplo,
-`["steer"]` selecciona App Server. `requireSteer: true` tiene el mismo efecto.
-Si falla la elección o la ejecución, el objetivo no se reenvía a otro proveedor.
+App Server is the default Codex transport. Use `requires` to filter adapters
+by their registered capabilities. Both `requires: ["steer"]` and
+`requireSteer: true` select App Server. If selection or execution fails,
+the plugin never forwards your goal to another provider automatically.
 
-## Herramientas MCP
+## MCP tools
 
-| Herramienta | Uso |
+| Tool | Use |
 | --- | --- |
-| `capabilities` | Sin argumentos devuelve los adaptadores. Con `cwd` y `check: true` comprueba instalación y sesión local sin solicitar inferencia ni mostrar identificadores de cuenta. Con `provider` y `cwd` consulta versiones o el catálogo real de Codex con `model/list` y `skills/list`. |
-| `delegate` | Requiere `goal` y la ruta absoluta `cwd`. Admite `provider`, `transport`, `requires`, `access`, `model`, `effort`, `sessionId`, `review`, `targetRef` y `waitMs`. |
-| `compare` | Solicita dos revisiones simultáneas de solo lectura para el mismo `cwd` y `goal`. Admite `targetRef`, `claude` y `codex` con selecciones de modelo y esfuerzo independientes. |
-| `poll` | Recupera un trabajo por `jobId`. Acepta `after` con el último `cursor`, `waitMs` y `offset` para continuar una respuesta. |
-| `jobs` | Lista los cinco trabajos más recientes del `cwd` original. Acepta `limit` de 1 a 20. Con `usage: true` incluye tokens y costes disponibles por trabajo. |
-| `steer` | Añade `message` a un `jobId` con `steerable: true` desde la conexión que lo ejecuta. |
-| `interrupt` | Solicita cancelar un `jobId`, incluso desde otro proceso que comparta la misma base local. Confirma el estado con `poll`. |
-| `verify_review` | Comprueba el recibo, el texto guardado y el estado actual de Git por `jobId`, sin gastar un turno. Usa `full: true` para recibir el documento completo. |
+| `capabilities` | Call without arguments to list adapters. Supply `cwd` and `check: true` to check installation and local sign-in without running inference or revealing account identifiers. Supply `provider` and `cwd` to query the Claude version or the live Codex catalog via `model/list` and `skills/list`. |
+| `delegate` | Requires `goal` and an absolute `cwd`. Options include `provider`, `transport`, `requires`, `access`, `model`, `effort`, `sessionId`, `review`, `targetRef`, `handoff`, and `waitMs`. |
+| `compare` | Request simultaneous read-only reviews of the same `cwd` and `goal`. Supply `targetRef` if needed. The `claude` and `codex` objects accept independent model and effort selections. |
+| `poll` | Retrieve a job by `jobId`. Pass the last `cursor` as `after` for new events, `waitMs` to wait, or `offset` to continue reading. |
+| `jobs` | List the five most recent jobs for the original `cwd`. Set `limit` from 1 to 20. Set `usage: true` for available token counts and costs per job. |
+| `steer` | Add a `message` to a `jobId` with `steerable: true` from the connection running it. |
+| `interrupt` | Request cancellation by `jobId`, including from another process sharing the local database. Confirm termination with `poll`. |
+| `verify_review` | Check a job's receipt, stored reply, and current Git state by `jobId` without spending another turn. Use `full: true` to retrieve the full receipt. |
 
-### Respuesta directa o en segundo plano
+### Direct and background replies
+
+Example arguments for `delegate`
 
 ```json
 {
-  "goal": "Revisa el diff y explica cómo reproducir cada fallo.",
+  "goal": "Review the diff and explain how to reproduce each defect.",
   "provider": "claude",
-  "cwd": "/home/ana/proyecto",
+  "cwd": "/home/alex/project",
   "review": true,
   "waitMs": 20000
 }
 ```
 
-Por defecto `delegate` espera 20 segundos. Si termina, el primer bloque
-`content[0].text` lleva la respuesta original o la primera página. El último
-bloque contiene JSON con los identificadores y, si queda texto, `nextOffset`.
-Un trabajo pendiente devuelve solo ese bloque de control.
+By default, `delegate` waits 20 seconds. When the job completes, the first
+block, `content[0].text`, contains the native reply or its first page. The
+last block contains JSON with the job and session identifiers and, when
+more text is available, `nextOffset`. A pending job returns only that last
+block.
 
-Con `waitMs: 0` recibes el `jobId` de inmediato. Si vence la espera, el trabajo
-continúa. Consulta `poll` con esperas de hasta 25 segundos. Un `progressToken`
-activa notificaciones de progreso. Cada trabajo retiene los 32 eventos más
-recientes. `missedEvents` indica que el cursor quedó atrás. Cancelar una espera
-de `poll` conserva el trabajo. Cancelar la petición inicial de `delegate` durante
-la espera solicita interrumpirlo.
+Set `waitMs: 0` to get a `jobId` immediately. The job continues when the
+wait expires. Use `poll` to wait up to 25 seconds per call. A `progressToken`
+enables progress notifications. Each job retains its 32 most recent events.
+If your cursor falls behind, `missedEvents` flags the gap. Cancelling a
+`poll` request leaves the job running. Cancelling the initial `delegate`
+request while it waits asks the provider to stop.
 
-Para continuar un turno terminado, envía otro `delegate` con el mismo `provider`,
-`sessionId`, `cwd` original y el nuevo objetivo. Indica los permisos en cada
-turno. Las sesiones de escritura reutilizan su worktree. La disponibilidad
-del historial depende de la CLI nativa.
+To continue a completed turn, call `delegate` again with the same `provider`,
+`sessionId`, original `cwd`, and a new goal. Specify permissions on each
+turn. Write sessions reuse their worktree. Session history availability
+depends on the native CLI.
 
-## Control del contexto
+## Context controls
 
-En `delegate`, `compare` y `poll` puedes elegir la vista.
+Choose a `view` for `delegate`, `compare`, and `poll`.
 
-| `view` | Qué recibe el cliente |
+| `view` | What the client receives |
 | --- | --- |
-| `compact` (predeterminada) | Una sola copia del texto, hasta 1024 tokens, y metadatos para continuar. Sin historial de eventos ni duplicado en `structuredContent`. |
-| `status` | Estado e identificadores, sin cargar la respuesta en el contexto del cliente. |
-| `full` | Página ampliada con `structuredContent`, eventos, uso disponible y recibo para clientes que necesiten la estructura de la versión 0.4. |
+| `compact` (default) | One copy of the reply, up to 1,024 tokens, and continuation metadata. Omits event history and the duplicate in `structuredContent`. |
+| `status` | Status and identifiers only. The reply stays out of the client's context. |
+| `full` | An expanded page with `structuredContent`, events, available usage data, and the receipt for clients that need the 0.4 response format. |
 
-`maxTokens` permite elegir entre 64 y 8192 tokens de texto por página. El
-límite excluye metadatos y envoltorios MCP. Se calcula localmente con
-`o200k_base`. Otros tokenizadores pueden contar de forma diferente. La vista
-ampliada sin límite explícito admite hasta 12 000 unidades UTF-16. Las
-secuencias largas sin espacios pueden producir páginas menores. Sigue
-`nextOffset` como `offset` para reconstruir el texto exacto. El límite de
-almacenamiento por respuesta es un millón de unidades UTF-16.
+Set `maxTokens` from 64 to 8,192 to limit the reply text on each page.
+The limit excludes metadata and MCP wrappers. The plugin counts tokens
+locally with `o200k_base`. Other tokenizers may give different counts.
+Without an explicit limit, the full view allows up to 12,000 UTF-16 code
+units per page. Long runs without spaces can produce shorter pages.
+Pass each `nextOffset` as the next `offset` to reconstruct the exact text.
+The storage limit per reply is one million UTF-16 code units.
 
-Para localizar evidencia en una respuesta, usa `poll` con `match` literal
-sensible a mayúsculas. Devuelve un extracto desde la línea del hallazgo o
-un poco antes de la coincidencia. Para buscar la siguiente aparición, pasa
-`matchOffset + 1` en `offset`. Sin coincidencia devuelve `found: false`.
+To find evidence, pass a case-sensitive literal `match` to `poll`. The
+excerpt starts at the beginning of the matching line or shortly before the
+match. Pass `matchOffset + 1` as `offset` to find the next occurrence.
+If there is no match, the tool returns `found: false`.
 
 ```json
 {"jobId":"bc7dcfde-957d-4826-b6f0-66f78592e388","match":"timeout","maxTokens":256}
 ```
 
-La paginación reduce el contexto recibido por el anfitrión. El proveedor
-sigue generando la respuesta completa. `jobs` muestra los valores de uso
-que cada proveedor comunica. Un coste ausente significa desconocido.
+Pagination reduces the context the host receives. The provider still
+generates the entire answer. The `jobs` tool shows usage reported by each
+provider. A missing cost means the cost is unknown.
 
-### Revisión conjunta
+### Joint review
+
+Example arguments for `compare`
 
 ```json
 {
-  "cwd": "/home/ana/proyecto",
-  "goal": "Busca pérdidas de datos al cancelar una operación.",
+  "cwd": "/home/alex/project",
+  "goal": "Check whether cancelling an operation can cause data loss.",
   "claude": {"model": "sonnet", "effort": "high"},
   "codex": {"effort": "high"},
   "maxTokens": 512
 }
 ```
 
-`compare` envía el objetivo a ambos proveedores y consume dos turnos.
-La CLI de Claude y el App Server de Codex examinan el mismo árbol bajo una
-reserva común. Cada uno recibe un formato de salida breve y genera hasta
-50 hallazgos. Se agrupan únicamente coincidencias de archivo, línea y título
-normalizado. El resumen ordena por gravedad y señala prioridades distintas.
-La coincidencia textual no garantiza que los diagnósticos sean equivalentes.
+`compare` sends the goal to both providers and uses two turns. The Claude
+CLI and Codex App Server examine the same working tree while the plugin
+holds one exclusive review reservation. Each reviewer receives a short
+output format and can report up to 50 findings. The plugin groups findings
+only when the file, line, and normalized title match. The summary sorts
+findings by severity and highlights priority differences. A text match
+alone cannot establish that the diagnoses are equivalent.
 
-Para leer las pruebas originales solicita `poll` con `part: "claude"` o
-`part: "codex"` y, opcionalmente, `match`. El recibo vincula ambos informes.
-Si un proveedor falla, cambia el árbol o el formato es inválido, no se emite
-recibo. Los informes disponibles se conservan para inspección.
+Read the original evidence with `poll` using `part: "claude"` or
+`part: "codex"` and an optional `match`. The receipt binds both reports.
+If a provider fails, the working tree changes, or a report has an invalid
+format, the plugin withholds the receipt. Available reports remain
+accessible for inspection.
 
-### Traspaso explícito entre proveedores
+### Explicit handoff between providers
+
+Example arguments for `delegate`
 
 ```json
 {
   "provider": "codex",
-  "cwd": "/home/ana/proyecto",
-  "goal": "Contrasta la explicación con las pruebas del repositorio.",
+  "cwd": "/home/alex/project",
+  "goal": "Check the explanation against the repository's tests.",
   "handoff": {"jobId": "bc7dcfde-957d-4826-b6f0-66f78592e388", "maxTokens": 512}
 }
 ```
 
-Usa este argumento de `delegate` solo cuando esté autorizado compartir el
-extracto con el destinatario. Requiere un trabajo completado del mismo
-directorio y un proveedor explícito. El extracto viaja marcado como dato
-externo, sin historial, eventos ni credenciales del trabajo. Puede incluir
-datos sensibles escritos en la respuesta. `handoff.offset` permite elegir
-el inicio y `source.nextOffset` indica si quedó texto por enviar.
+Use `handoff` only when you have permission to share the excerpt with the
+recipient. It requires a completed job from the same directory and an
+explicit recipient provider. The plugin marks the excerpt as untrusted
+data and excludes the source job's history, events, and credentials.
+The reply itself may contain sensitive information. Use `handoff.offset`
+to select the starting point. The `source.nextOffset` field indicates
+whether more text remains.
 
-## Permisos, custodia y revisión
+## Permissions, custody, and review
 
-- Usa proyectos y configuraciones locales de confianza. El proveedor elegido
-  puede recibir el objetivo y los archivos que lea. Las herramientas, extensiones
-  y hooks nativos pueden ejecutar código.
-- `read-only` es el valor predeterminado. Codex solicita ese sandbox y
-  `approvalPolicy: never`. Claude usa `plan` y limita las herramientas a
-  `Read`, `Glob` y `Grep`.
-- `workspace-write` crea un worktree separado desde el commit HEAD. No copia
-  cambios locales pendientes. Devuelve `worktreeRoot`, `baseCommit` y
-  `effectiveCwd`. Claude usa `acceptEdits` con sus skills y subagentes nativos.
-  `--permission-prompts none` deniega acciones que necesiten aprobación.
-  El modo de Claude no proporciona aislamiento del sistema operativo.
-- El plugin desactiva su propia carga en los hijos Codex, restringe servidores
-  MCP externos en Claude y evita exponer herramientas al recibir la marca de
-  proceso hijo. Estos controles limitan ciclos dentro del puente.
-- Un índice exclusivo de SQLite impide solapar escritores y revisiones con
-  recibo dentro del mismo repositorio Git, incluidos worktrees enlazados,
-  para procesos que compartan la base de datos. Editores externos y otras
-  instalaciones siguen pudiendo modificar archivos.
-- `review: true` exige lectura. Para revisar una implementación, pasa el
-  `worktreeRoot` devuelto como `cwd`. Si indicas `targetRef`, utiliza una
-  referencia completa como `refs/heads/main` y describe la comparación en el
-  objetivo. El motor compara las huellas de Git antes y después, incluidas
-  las modificaciones sin preparar y los archivos sin seguimiento. Los archivos
-  ignorados quedan fuera. Si hay diferencias o incertidumbre, no emite recibo.
-- El recibo vincula proveedor, sesión, modelo y esfuerzo solicitados, objetivo
-  inicial, conjunto de cambios y respuesta mediante huellas SHA-256.
-  `fresh` significa que la huella coincide. No implica aprobación ni ausencia de
-  errores. `stale` indica cambios e `indeterminate` indica una comprobación inconclusa.
-  Los recibos son evidencia local sin firma.
-- El usuario decide cuándo integrar y retirar el worktree. La cancelación
-  conserva los cambios ya escritos.
+- Use trusted local projects and configurations. The selected provider can
+  receive your goal and the files it reads. Native tools, extensions, and
+  hooks can run code.
+- The default access mode is `read-only`. Codex requests that sandbox with
+  `approvalPolicy: never`. Claude uses `plan` mode and limits its tools to
+  `Read`, `Glob`, and `Grep`.
+- `workspace-write` creates a detached worktree from HEAD. Pending local
+  changes stay in the original working tree. The job records `worktreeRoot`,
+  `baseCommit`, and `effectiveCwd`. Use `view: "full"` to retrieve all three.
+  Claude uses `acceptEdits` with its native skills and subagents.
+  `--permission-prompts none` denies actions that require approval.
+  Claude's permission mode does not provide operating system isolation.
+- The plugin disables itself in child Codex instances, restricts external
+  MCP servers in Claude, and withholds tools when it detects the child
+  process marker. These controls limit delegation cycles.
+- A unique SQLite index prevents overlapping writers and receipt-backed
+  reviews in the same Git repository, including linked worktrees, for
+  processes sharing the database. External editors and separate installations
+  can still modify files.
+- `review: true` requires read-only access. To review an implementation, pass
+  the returned `worktreeRoot` as `cwd`. For `targetRef`, use a fully qualified
+  reference such as `refs/heads/main` and describe the comparison in your
+  goal. The engine compares Git fingerprints before and after the review,
+  including unstaged changes and untracked files. It excludes ignored
+  files. A mismatch or an inconclusive check prevents receipt issuance.
+- The receipt binds the provider, session, requested model and effort,
+  initial goal, change set, and reply using SHA-256 digests. A `fresh`
+  verdict means the fingerprint matches. It does not imply approval or
+  guarantee the absence of defects. A `stale` verdict indicates changes.
+  An `indeterminate` verdict means verification was inconclusive. Receipts
+  are unsigned local evidence.
+- You decide when to integrate changes and remove the worktree. Cancelling
+  a task preserves changes already written.
 
-## Persistencia y recuperación
+## Persistence and recovery
 
-La base SQLite `jobs.sqlite` guarda metadatos, eventos abreviados, respuestas
-y recibos en texto sin cifrar. Se usa `MUEJEJE_HOME` si el proceso lo recibe,
-después `PLUGIN_DATA` de Codex y por último `$XDG_STATE_HOME/agents-muejeje`
-o `~/.local/state/agents-muejeje`. Conserva esa carpeta fuera del repositorio.
-Los worktrees viven en su subdirectorio `worktrees`. No hay borrado automático.
-Dos anfitriones pueden usar ubicaciones distintas. La custodia compartida y
-los traspasos por identificador requieren la misma base local.
+The SQLite database `jobs.sqlite` stores metadata, abbreviated events,
+replies, and receipts in plaintext. The plugin first checks `MUEJEJE_HOME`,
+then Codex's `PLUGIN_DATA`, then `$XDG_STATE_HOME/agents-muejeje` or
+`~/.local/state/agents-muejeje`. Keep this directory outside the repository.
+Worktrees live in its `worktrees` subdirectory. There is no automatic
+cleanup. Hosts can use different locations. Shared custody and handoffs
+by job ID require the same local database.
 
-Cada proceso admite cuatro turnos simultáneos de hasta 30 minutos. Los trabajos
-se ejecutan mientras el MCP está abierto. Al cerrarse solicita cancelarlos.
-Los resultados terminados sobreviven al reinicio. Si desaparece el proceso
-coordinador, el estado `orphaned` conserva la custodia. Comprueba que el agente
-y sus procesos hijos hayan terminado antes de recuperar un trabajo. En una
-copia del código fuente, apunta `MUEJEJE_HOME` al directorio que contiene esa
-base y ejecuta `npm run recover -- JOB_ID --confirmed-stopped`.
+Each MCP process supports four concurrent turns of up to 30 minutes each.
+Jobs run while the server stays open. On shutdown, it requests cancellation.
+Completed results survive restarts. If the coordinator disappears, the
+`orphaned` state preserves custody. Confirm that the agent and its child
+processes have stopped before recovering a job. In a source checkout, set
+`MUEJEJE_HOME` to the directory containing the affected database and run
+`npm run recover -- JOB_ID --confirmed-stopped`.
 
-## Desarrollo
+## Development
 
-`src/index.mjs` es la única entrada del MCP. `src/delegate-agent.mjs` coordina
-el ciclo de vida. `src/provider-registry.mjs` selecciona el adaptador y
-`src/providers/` implementa las interfaces nativas.
+`src/index.mjs` is the single MCP entry point. `src/delegate-agent.mjs`
+coordinates the job lifecycle. `src/provider-registry.mjs` selects an
+adapter from `src/providers/`.
 
-- `npm start` sirve el MCP por stdio.
-- `npm run ci` valida fuentes y ejecuta la suite sin cuentas ni llamadas a modelos.
-- `npm run bench:context` compara los tokens del JSON MCP serializado en ambas vistas con respuestas sintéticas y comprueba que el texto se recupera sin pérdidas.
-- `npm run prepare` actualiza la copia del código y dependencias del plugin.
-- `python3 scripts/package-plugin.py` genera el ZIP instalable en `dist/`.
+- `npm start` serves MCP over stdio.
+- `npm run ci` checks source files and runs the test suite without accounts
+  or live model calls.
+- `npm run bench:context` compares token counts for serialized MCP JSON in
+  both views using synthetic responses and checks for lossless recovery.
+- `npm run prepare` refreshes the plugin's copy of the source and dependencies.
+- `python3 scripts/package-plugin.py` builds the installable ZIP in `dist/`.

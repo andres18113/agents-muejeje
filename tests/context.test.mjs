@@ -14,7 +14,7 @@ test("compact text contains a single copy and no private diagnostics", () => {
 });
 
 test("o200k_base budget holds after joining blocks and reconstructs Unicode content exactly", () => {
-  for (const text of ["abc ".repeat(1300), "🔆中文 🛠️ Líneas de prueba\n".repeat(150),
+  for (const text of ["abc ".repeat(1300), "🔆\u4e2d\u6587 🛠️ Test lines\n".repeat(150),
     "<|endoftext|>\n".repeat(100), "this_is_some_source.code".repeat(170)]) {
     for (const budget of [64, 128, 512, 1024]) {
       let restored = "";

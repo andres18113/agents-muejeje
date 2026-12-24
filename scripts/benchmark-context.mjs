@@ -3,12 +3,12 @@ import { countTokens, render } from "../src/context.mjs";
 
 const base = {
   jobId: "bc7dcfde-957d-4826-b6f0-66f78592e388", provider: "claude", transport: "cli",
-  cwd: "/home/ana/proyecto", effectiveCwd: "/home/ana/proyecto", access: "read-only",
+  cwd: "/home/alex/project", effectiveCwd: "/home/alex/project", access: "read-only",
   sessionId: "85219b19-dd27-41e7-b1b6-d77f63d2f842", status: "completed", steerable: false,
   startedAt: "2026-12-24T00:00:00.000Z", finishedAt: "2026-12-24T00:00:03.000Z"
 };
-const finding = i => "P1 src/queue.ts:" + i + " Al cancelar el turno, el proceso conserva el bloqueo. " +
-  "Reproduce iniciando dos trabajos para el mismo repositorio.\n";
+const finding = i => "P1 src/queue.ts:" + i + " The process keeps the lock after the turn is cancelled. " +
+  "Reproduce by starting two jobs in the same repository.\n";
 const rows = [];
 for (const n of [1, 12, 70]) {
   const events = Array.from({ length: Math.min(n, 32) }, (_, i) => ({ cursor: i + 1, type: "message", text: finding(i + 1) }));

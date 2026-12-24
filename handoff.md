@@ -15,8 +15,8 @@ The final 0.5.0 build passed 262 tests on Linux, with three Windows-only
 checks skipped. The clean ZIP passed Claude's strict plugin validator and
 both native host smoke tests with loopback model responses. No live model
 billing or Windows execution was tested. On synthetic inputs with 1, 12 and
-70 findings, all compact pages together used 118, 470 and 2508 o200k_base
-tokens versus 417, 1594 and 6166 in the full serialized MCP result.
+70 findings, all compact pages together used 117, 458 and 2438 o200k_base
+tokens versus 410, 1554 and 5990 in the full serialized MCP result.
 
 Rebuild with `npm ci --omit=optional`, `npm run ci`, `npm run bench:context`
 and `python3 scripts/package-plugin.py`. The release archive lives under

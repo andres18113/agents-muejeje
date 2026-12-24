@@ -95,7 +95,7 @@ test("plugin exposes a compact, strict goal API and live provider discovery", as
 
 test("Claude gets the exact goal on stdin, optional overrides and a resumable UUID", async t => {
   const { delegate, wait, calls, progress } = await connect(t);
-  const goal = "--flags\n¿qué cambió? 🐈";
+  const goal = "--flags\nWhat changed? 🐈";
   const first = await delegate(goal);
   const done = await wait(first.jobId);
   assert.equal(done.result, "ok " + goal, done.error);
@@ -174,7 +174,7 @@ test("an unexpected Codex sandbox blocks the goal before turn/start", async t =>
 
 test("the host receives plain Claude text directly and can retrieve it after restart", async t => {
   const first = await connect(t);
-  const args = { goal: "respuesta\n💬", cwd: first.cwd };
+  const args = { goal: "reply\n💬", cwd: first.cwd };
   const reply = await first.request("tools/call", { name: "delegate", arguments: args });
   assert.equal(reply.content[0].text, "ok " + args.goal);
   assert.equal(reply.structuredContent, undefined);
@@ -268,7 +268,7 @@ test("missing targets fail before a provider sees the assignment", async t => {
 
 test("reply pagination preserves Unicode and exposes the continuation handle", async t => {
   const { delegate, call } = await connect(t);
-  const goal = "a".repeat(11996) + "🧪después";
+  const goal = "a".repeat(11996) + "🧪after";
   const first = await delegate(goal, { waitMs: 5000 });
   assert.equal(first.nextOffset, 11999);
   const rest = await call("poll", { jobId: first.jobId, offset: first.nextOffset });
