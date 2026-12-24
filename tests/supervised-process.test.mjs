@@ -373,3 +373,40 @@ test("late lifecycle events cannot settle a supervised process twice", async () 
   await nextTurn();
   assert.equal(settlements, 1, "late close/error events are no-ops after settlement");
 });
+
+test("native Windows providers wait for the exact tree helper to close", async () => {
+  const { superviseWindowsProvider } = await import("../src/supervised-process.mjs");
+  const target = fakeChild();
+  const helper = fakeChild();
+  let calls = 0;
+  const stop = superviseWindowsProvider(target, {
+    inspectProcess: async pid => liveIdentity(pid),
+    spawnTerminator: () => { calls++; return helper; }
+  });
+  await nextTurn();
+  let settled = false;
+  const stopped = stop().then(() => { settled = true; });
+  await nextTurn();
+  assert.equal(calls, 1);
+  target.emit("close", 1);
+  await nextTurn();
+  assert.equal(settled, false);
+  helper.emit("close", 0);
+  await stopped;
+});
+
+test("a reused Windows provider PID never authorizes a tree kill", async () => {
+  const { superviseWindowsProvider } = await import("../src/supervised-process.mjs");
+  const target = fakeChild();
+  let calls = 0;
+  let start = 1;
+  const stop = superviseWindowsProvider(target, {
+    inspectProcess: async pid => liveIdentity(pid, String(start++)),
+    spawnTerminator: () => { calls++; return fakeChild(); }
+  });
+  await nextTurn();
+  await stop();
+  assert.equal(calls, 0);
+  assert.equal(target.killCalls, 1);
+  target.emit("close", 1);
+});

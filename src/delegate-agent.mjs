@@ -8,6 +8,13 @@ import { capture, makeReceipt } from "./review-receipt.mjs";
 
 const active = job => ["running", "interrupting"].includes(job.status);
 
+export function failureStatus(job, cause, signal) {
+  if (job.access === "workspace-write" && cause?.sideEffectsUnproven && !cause.terminationProven) {
+    return "orphaned";
+  }
+  return (signal.aborted ? signal.reason : cause)?.name === "AbortError" ? "interrupted" : "failed";
+}
+
 function snapshot(job, after = 0, part) {
   const { repository, pid, children, parts, result, ...info } = job;
   const events = job.events.filter(event => event.cursor > after);
@@ -58,6 +65,10 @@ export class Delegator {
     const ctx = {
       signal: controller.signal,
       cancel: () => controller.abort(),
+      checkpoint: () => {
+        if (this.store.cancelled(job.jobId)) controller.abort();
+        controller.signal.throwIfAborted();
+      },
       child: (pid, stop) => {
         ctx.interrupt = stop;
         job.pid = pid;
@@ -110,25 +121,34 @@ export class Delegator {
       } catch (error) { controller.abort(error); }
     }, 500);
     try {
+      ctx.checkpoint();
       job.effectiveCwd = job.access === "workspace-write" || job.worktreeRoot
-        ? await prepareWorktree(job, repo, this.store.home, ctx.signal, save)
+        ? await prepareWorktree(job, repo, this.store.home, ctx.signal, save, ctx.checkpoint)
         : job.cwd;
+      ctx.checkpoint();
       const before = job.review && await capture(job, this.store, ctx.signal);
-      ctx.signal.throwIfAborted();
-      const result = await adapter.run(ctx, { ...options, cwd: job.effectiveCwd, access: job.access }, job);
-      ctx.signal.throwIfAborted();
+      const goal = job.review ? options.goal + "\n\n" + before.block : options.goal;
+      ctx.checkpoint();
+      const result = await adapter.run(ctx, { ...options, goal, cwd: job.effectiveCwd, access: job.access }, job);
+      ctx.checkpoint();
       if (typeof result !== "string" || result.length > 1_000_000) throw new Error("Invalid or oversized native result");
-      if (job.review && before !== await capture(job, this.store, ctx.signal)) {
-        throw new Error("Change set changed during review. No receipt issued.");
+      if (job.review && !result.trim()) throw new Error("Empty review response");
+      if (job.review) {
+        const after = await capture(job, this.store, ctx.signal, before.changeSetId);
+        if (before.changeSetId !== after.changeSetId || before.subject.sha256 !== after.subject.sha256) {
+          throw new Error("Change set changed during review. No receipt issued.");
+        }
       }
-      ctx.signal.throwIfAborted();
-      if (this.store.cancelled(job.jobId)) throw new DOMException("Cancelled", "AbortError");
+      ctx.checkpoint();
       job.result = result;
       if (job.review) job.receipt = makeReceipt(job, before, options.goal);
       job.status = "completed";
     } catch (cause) {
       const error = ctx.signal.aborted ? ctx.signal.reason : cause;
-      job.status = error?.name === "AbortError" ? "interrupted" : "failed";
+      job.status = failureStatus(job, cause, ctx.signal);
+      if (job.status === "orphaned") {
+        job.error = "Writer termination unproven. Confirm that all processes stopped before recovery.";
+      }
       if (job.status === "failed") job.error = String(error?.message || "Native turn failed").slice(0, 2000);
       delete job.result;
       delete job.receipt;
@@ -136,11 +156,23 @@ export class Delegator {
       clearTimeout(timeout);
       clearInterval(sync);
       ctx.signal.removeEventListener("abort", stop);
-      this.#running.delete(job.jobId);
       job.steerable = false;
       job.finishedAt = new Date().toISOString();
-      ctx.event("status", job.status);
-      save();
+      try {
+        ctx.event("status", job.status);
+        try { save(); }
+        catch (error) {
+          if (error.name !== "AbortError" || job.status !== "completed") throw error;
+          // A peer cancelled the job immediately before the atomic commit.
+          delete job.result;
+          delete job.receipt;
+          job.status = "interrupted";
+          job.events.at(-1).text = job.status;
+          save();
+        }
+      } finally {
+        this.#running.delete(job.jobId);
+      }
     }
   }
 

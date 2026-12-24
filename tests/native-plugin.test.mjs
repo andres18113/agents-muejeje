@@ -13,7 +13,15 @@ const shim = new URL("fixtures/native-shim.mjs", import.meta.url);
 const json = async url => JSON.parse(await readFile(url, "utf8"));
 
 async function connect(t, reuse, extraEnv = {}) {
-  const base = reuse ?? await realpath(await mkdtemp(join(tmpdir(), "mue native ")));
+  const scope = reuse ?? { base: await realpath(await mkdtemp(join(tmpdir(), "mue native "))), clients: [] };
+  const { base } = scope;
+  if (!reuse) t.after(async () => {
+    // Windows refuses to unlink SQLite files while another host still has
+    // them open. Close every client even when one close fails its assertion.
+    const results = await Promise.allSettled(scope.clients.map(close => close()));
+    await rm(base, { recursive: true, force: true, maxRetries: 4 });
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  });
   const cwd = join(base, "project");
   if (!reuse) execFileSync("git", ["init", "-q", cwd]);
   if (!reuse) execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-q", "--allow-empty", "-m", "base"], { cwd });
@@ -31,10 +39,7 @@ async function connect(t, reuse, extraEnv = {}) {
     const [code] = await closed;
     assert.equal(code, 0);
   }
-  t.after(async () => {
-    await close();
-    if (!reuse) await rm(base, { recursive: true, force: true, maxRetries: 4 });
-  });
+  scope.clients.push(close);
   const progress = [];
   let id = 0;
   async function request(method, params, notify = false) {
@@ -70,7 +75,7 @@ async function connect(t, reuse, extraEnv = {}) {
     assert.fail("turn did not start");
   }
   return {
-    call, cwd, request, ready, progress, base, close,
+    call, cwd, request, ready, progress, base, scope, close,
     delegate: (goal, options) => call("delegate", { goal, cwd, waitMs: 0, ...options }),
     wait: jobId => call("poll", { jobId, waitMs: 5000 }),
     calls: async () => (await readFile(join(base, "data", "calls.jsonl"), "utf8")).trim().split("\n").map(JSON.parse)
@@ -179,14 +184,14 @@ test("the host receives plain Claude text directly and can retrieve it after res
   assert.equal(reply.content[0].text, "ok " + args.goal);
   assert.equal(reply.structuredContent, undefined);
   await first.close();
-  const second = await connect(t, first.base);
+  const second = await connect(t, first.scope);
   const { jobs } = await second.call("jobs", { cwd: first.cwd });
   assert.equal(jobs[0].jobId, JSON.parse(reply.content[1].text).jobId);
   assert.equal((await second.wait(jobs[0].jobId)).result, reply.content[0].text);
 });
 
 test("the official SDK streams messages and resumes with the selected model and effort", async t => {
-  const { delegate, calls } = await connect(t);
+  const { delegate, calls, cwd } = await connect(t);
   const options = { provider: "codex", transport: "sdk", model: "test", effort: "high", waitMs: 4000 };
   const first = await delegate("first", options);
   assert.equal(first.result, "sdk first", first.error);
@@ -195,6 +200,7 @@ test("the official SDK streams messages and resumes with the selected model and 
   const [a, b] = await calls();
   assert.ok(a.args.includes("high") && a.args.includes("test"));
   assert.ok(b.args.includes("resume") && b.args.includes(first.sessionId));
+  await writeFile(join(cwd, "subject.txt"), "review me");
   const review = await delegate("check", { ...options, review: true });
   assert.equal(review.receipt.transport, "sdk");
   const writer = await delegate("edit", { ...options, access: "workspace-write" });
@@ -233,7 +239,8 @@ for (const provider of ["claude", "codex"]) {
 
 test("cross-process custody excludes writers and reviews until cancellation closes the provider", async t => {
   const first = await connect(t);
-  const other = await connect(t, first.base);
+  const other = await connect(t, first.scope);
+  await writeFile(join(first.cwd, "subject.txt"), "review me");
   const job = await first.delegate("hang", { access: "workspace-write" });
   const started = await first.ready(job.jobId, j => j.events.length);
   await assert.rejects(other.delegate("review", { review: true, provider: "codex", cwd: started.worktreeRoot }), /custody/);
@@ -244,7 +251,8 @@ test("cross-process custody excludes writers and reviews until cancellation clos
 });
 
 test("reviews fail closed on changes during execution and reject write access", async t => {
-  const { delegate } = await connect(t);
+  const { delegate, cwd } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
   const job = await delegate("mutate", { review: true, waitMs: 5000 });
   assert.equal(job.status, "failed");
   assert.match(job.error, /changed during review/);
@@ -278,6 +286,7 @@ test("reply pagination preserves Unicode and exposes the continuation handle", a
 
 test("two native reviews produce one fenced receipt with separate evidence and accounting", async t => {
   const { cwd, call, calls } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
   const result = await call("compare", { cwd, goal: "inspect", claude: { model: "sonnet" }, waitMs: 5000 });
   assert.equal(result.status, "completed", result.error);
   assert.match(result.result, /Severity mismatch/);
@@ -295,6 +304,7 @@ test("two native reviews produce one fenced receipt with separate evidence and a
 
 test("a malformed reviewer reply cannot earn a receipt or a vote", async t => {
   const { cwd, call } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
   const result = await call("compare", { cwd, goal: "malformed", waitMs: 5000 });
   assert.equal(result.status, "failed");
   assert.equal(result.receipt, undefined);
@@ -324,4 +334,137 @@ test("login probes redact account details and a Claude host defaults to Codex", 
   assert.deepEqual(result.checks.map(p => p.status), ["signed-in", "signed-in"]);
   assert.ok(!JSON.stringify(result).includes("example.test"));
   assert.equal((await delegate("hello", { waitMs: 5000 })).provider, "codex");
+});
+
+test("a clean tree without a review subject cannot produce a receipt", async t => {
+  const { delegate, calls } = await connect(t);
+  const job = await delegate("inspect", { review: true, waitMs: 10000 });
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /no changes/i);
+  assert.equal(job.receipt, undefined);
+  await assert.rejects(calls(), { code: "ENOENT" });
+});
+
+test("both reviewers receive the same frozen Git evidence, including committed removals", async t => {
+  const { call, cwd, calls } = await connect(t);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org",
+    ...args], { cwd, encoding: "utf8" }).trim();
+  const file = join(cwd, "feature.txt");
+  await writeFile(file, "removed from base\n");
+  git("add", "feature.txt");
+  git("commit", "-qm", "target");
+  git("branch", "review-target");
+  const target = git("rev-parse", "HEAD");
+  await writeFile(file, "committed line\n");
+  git("commit", "-qam", "feature");
+  const head = git("rev-parse", "HEAD");
+  await writeFile(file, "staged line\n");
+  git("add", "feature.txt");
+  await writeFile(file, "unstaged line\n");
+  await writeFile(join(cwd, "new.txt"), "not sent inline");
+  const job = await call("compare", { cwd, goal: "inspect", targetRef: "refs/heads/review-target", waitMs: 15000 });
+  assert.equal(job.status, "completed", job.error);
+  const log = await calls();
+  const claude = log.find(m => m.args)?.goal;
+  const codex = log.find(m => m.method === "turn/start")?.params.input[0].text;
+  assert.equal(claude, codex);
+  for (const fact of [head, target, "-removed from base", "+committed line", "+staged line", "+unstaged line", "new.txt"]) {
+    assert.ok(claude.includes(fact), "Missing review evidence: " + fact);
+  }
+  assert.ok(!claude.includes("not sent inline"));
+  assert.equal(job.receipt.subject.head, head);
+  assert.equal(job.receipt.subject.target, target);
+  assert.match(job.receipt.subject.sha256, /^[a-f0-9]{64}$/);
+  git("branch", "-f", "review-target", head);
+  assert.equal((await call("verify_review", { jobId: job.jobId })).verdict, "stale");
+});
+
+test("a successful turn with only whitespace cannot earn a review receipt", async t => {
+  const { cwd, delegate } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
+  const job = await delegate("blank", { provider: "codex", review: true, waitMs: 10000 });
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /empty review/i);
+  assert.equal(job.receipt, undefined);
+});
+
+test("oversized review evidence never reaches the provider as a partial patch", async t => {
+  const { cwd, delegate, calls } = await connect(t);
+  await writeFile(join(cwd, "large.txt"), "x".repeat(40000));
+  execFileSync("git", ["add", "large.txt"], { cwd });
+  const job = await delegate("inspect", { review: true, waitMs: 10000 });
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /exceeds 32 KiB/i);
+  assert.equal(job.receipt, undefined);
+  await assert.rejects(calls(), { code: "ENOENT" });
+});
+
+test("a broken SDK stream cannot release write custody without exit evidence", async t => {
+  const { delegate } = await connect(t);
+  const job = await delegate("malformed-sdk", {
+    provider: "codex", transport: "sdk", access: "workspace-write", waitMs: 10000
+  });
+  assert.equal(job.status, "orphaned");
+  assert.match(job.error, /termination/i);
+  await assert.rejects(delegate("write", { access: "workspace-write" }), /custody/);
+});
+
+test("a peer cancellation before thread confirmation prevents turn/start and edits", async t => {
+  const { delegate, calls } = await connect(t);
+  const job = await delegate("write", { provider: "codex", model: "cancel-before-turn",
+    access: "workspace-write", waitMs: 10000 });
+  assert.equal(job.status, "interrupted", job.error);
+  assert.ok(!(await calls()).some(entry => entry.method === "turn/start"));
+  await assert.rejects(readFile(join(job.worktreeRoot, "generated.txt")), { code: "ENOENT" });
+});
+
+test("Codex commentary and partial answers cannot complete a review", async t => {
+  const { cwd, delegate } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
+  for (const transport of ["app-server", "sdk"]) {
+    const job = await delegate("commentary-only", { provider: "codex", transport, review: true, waitMs: 10000 });
+    assert.equal(job.status, "failed", transport);
+    assert.equal(job.receipt, undefined);
+  }
+});
+
+test("verification detects a writer admitted and finished during observation", async t => {
+  const { JobStore } = await import("../src/store.mjs");
+  const { verifyReview } = await import("../src/review-receipt.mjs");
+  const { cwd, delegate, base } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
+  const job = await delegate("inspect", { provider: "claude", review: true, waitMs: 10000 });
+  assert.equal(job.status, "completed", job.error);
+  const store = new JobStore(join(base, "data"));
+  const peer = new JobStore(store.home);
+  try {
+    const observe = store.ownership.bind(store);
+    let injected = false;
+    store.ownership = repository => {
+      const owner = observe(repository);
+      if (!injected) {
+        injected = true;
+        const writer = { jobId: "peer", repository, access: "workspace-write", status: "running" };
+        peer.save(writer);
+        peer.save({ ...writer, status: "completed" });
+      }
+      return owner;
+    };
+    const result = await verifyReview(store, job.jobId, AbortSignal.timeout(10000));
+    assert.equal(injected, true);
+    assert.equal(result.verdict, "indeterminate");
+    assert.equal((await verifyReview(store, job.jobId, AbortSignal.timeout(10000))).verdict, "fresh");
+  } finally {
+    peer.close();
+    store.close();
+  }
+});
+
+test("a new SDK review must identify its thread before publication", async t => {
+  const { cwd, delegate } = await connect(t);
+  await writeFile(join(cwd, "subject.txt"), "review me");
+  const job = await delegate("no-thread", { provider: "codex", transport: "sdk", review: true, waitMs: 10000 });
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /thread/i);
+  assert.equal(job.receipt, undefined);
 });

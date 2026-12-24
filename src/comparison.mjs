@@ -53,6 +53,7 @@ export async function compare(ctx, options, job) {
     const record = job.reviews[name] = { ...settings, transport: adapter.transport };
     const child = {
       signal: ctx.signal,
+      checkpoint: ctx.checkpoint,
       cancel: ctx.cancel,
       child(pid, stop) { this.interrupt = stop;
         try { ctx.recordChild(name, pid); } catch (error) { stop(); throw error; } },

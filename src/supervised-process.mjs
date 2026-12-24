@@ -553,3 +553,36 @@ export function runSupervisedProcess(
     }
   });
 }
+
+// Streaming providers own their stdio and wait for the target's close in
+// launch(). Reuse the same identity checks as supervised Git commands.
+// A helper timeout requests termination but cannot prove its close.
+export function superviseWindowsProvider(child, {
+  inspectProcess = inspectProcessIdentity,
+  spawnTerminator = spawn
+} = {}) {
+  const platform = "win32";
+  const now = Date.now;
+  let ended = false;
+  const hasLifecycleEnded = () => ended || child.exitCode != null || child.signalCode != null;
+  const identityState = captureDurableIdentity(child, {
+    platform, inspectProcess, hasLifecycleEnded, executionDeadlineAt: now() + 1500, now
+  });
+  const end = () => { ended = true; identityState.cancelObservation(); };
+  child.once("exit", end);
+  child.once("close", end);
+  return async () => {
+    let closed;
+    await requestTermination(child, {
+      platform, inspectProcess, identityState, hasLifecycleEnded,
+      deadlineAt: now() + 1500, now, schedule: setTimeout, cancelSchedule: clearTimeout,
+      isSettled: hasLifecycleEnded, terminationState: {},
+      spawnTerminator(command, args, options) {
+        const helper = spawnTerminator(command, args, options);
+        closed = new Promise(resolve => helper.once("close", resolve));
+        return helper;
+      }
+    });
+    await closed;
+  };
+}

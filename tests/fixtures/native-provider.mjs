@@ -18,6 +18,7 @@ if (provider === "codex" && args[0] === "--version") {
 }
 if (args[0] === "login") process.exit(0);
 function review(goal) {
+  if (goal.startsWith("blank\n")) return "   ";
   if (!goal.includes("Review independently.")) return;
   if (goal.startsWith("malformed") && provider === "codex") return "bad response";
   return JSON.stringify({ findings: [{ file: "src/file.ts", line: 5, title: "Missing null check",
@@ -33,7 +34,7 @@ if (provider === "claude") {
   for await (const chunk of process.stdin) goal += chunk;
   log({ args, goal });
   if (goal === "write") writeFileSync("generated.txt", "claude");
-  if (goal === "mutate") writeFileSync("unexpected.txt", "mutation");
+  if (goal.startsWith("mutate\n") || goal === "mutate") writeFileSync("unexpected.txt", "mutation");
   const session_id = args[args.indexOf(args.includes("--resume") ? "--resume" : "--session-id") + 1];
   send({ type: "system", subtype: "init", model: "test", session_id });
   if (goal === "hang") setInterval(() => {}, 5000);
@@ -52,8 +53,13 @@ if (provider === "claude") {
   let text = "";
   for await (const chunk of process.stdin) text += chunk;
   log({ args, goal: text });
-  send({ type: "thread.started", thread_id: id });
-  send({ type: "item.completed", item: { type: "agent_message", text: "sdk " + text } });
+  if (!text.startsWith("no-thread")) send({ type: "thread.started", thread_id: id });
+  if (text === "malformed-sdk") console.log("not-json");
+  if (text.startsWith("commentary-only")) {
+    for (const phase of ["commentary", "partial_answer"]) {
+      send({ type: "item.completed", item: { type: "agent_message", phase, text: "Review starting" } });
+    }
+  } else send({ type: "item.completed", item: { type: "agent_message", text: "sdk " + text } });
   send({ type: "turn.completed", usage: { input_tokens: 10, output_tokens: 5 } });
 } else {
   assert.equal(args[0], "app-server");
@@ -79,6 +85,13 @@ if (provider === "claude") {
         break;
       case "thread/start":
       case "thread/resume":
+        if (params.model === "cancel-before-turn") {
+          const { JobStore } = await import("../../src/store.mjs");
+          const peer = new JobStore(process.env.HOME);
+          const { repository } = await import("../../src/worktree-manager.mjs");
+          try { peer.cancel(peer.ownership((await repository(params.cwd)).key).executionId); }
+          finally { peer.close(); }
+        }
         reply({ thread: { id: params.threadId || id }, model: "test", cwd: params.cwd,
           approvalPolicy: params.approvalPolicy, sandbox: { type: params.model === "unsafe" ? "dangerFullAccess" :
             params.sandbox === "read-only" ? "readOnly" : "workspaceWrite" } });
@@ -96,6 +109,12 @@ if (provider === "claude") {
         notification("turn/completed", { turn: { id: "other", status: "failed" } });
         if (goal === "hold") break;
         notification("thread/tokenUsage/updated", { turnId: turn.id, tokenUsage: { last: { inputTokens: 5, outputTokens: 7 } } });
+        if (goal.startsWith("commentary-only")) {
+          const item = { type: "agentMessage", phase: "commentary", text: "Review starting" };
+          notification("item/completed", { turnId: turn.id, item });
+          notification("turn/completed", { turn: { ...turn, items: [{ ...item, phase: "partial_answer" }] } });
+          break;
+        }
         notification("item/completed", { turnId: turn.id, item: { type: "agentMessage", text: review(goal) ?? goal } });
         notification("turn/completed", { turn });
         break;

@@ -35,10 +35,12 @@ export async function runClaude(ctx, { cwd, goal, access, model, effort, session
     ...(effort ? ["--effort", effort] : []),
     ...(sessionId ? ["--resume", sessionId] : ["--session-id", nativeId])
   ];
+  ctx.checkpoint();
   const proc = launch("claude", args, cwd);
-  ctx.child(proc.pid, proc.stop);
   let result;
   try {
+    ctx.child(proc.pid, proc.stop);
+    ctx.checkpoint();
     proc.stdin.end(goal);
     await readMessages(proc, event => {
       if (event.parent_tool_use_id) return;

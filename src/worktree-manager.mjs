@@ -68,14 +68,16 @@ export async function repository(cwd, abortSignal) {
   return { key: process.platform === "win32" ? key.toLowerCase() : key, root };
 }
 
-export async function prepareWorktree(job, repo, home, signal, save) {
+export async function prepareWorktree(job, repo, home, signal, save, checkpoint) {
   if (!job.worktreeRoot) {
     const base = await runGit(["rev-parse", "--verify", "HEAD^{commit}"], { cwd: repo.root, abortSignal: signal });
     if (!/^[a-f0-9]{40,64}$/.test(base.stdout)) throw new Error("Expected a Git commit");
     job.baseCommit = base.stdout;
     job.worktreeRoot = join(home, "worktrees", job.jobId);
+    checkpoint();
     await mkdir(join(home, "worktrees"), { recursive: true, mode: 0o700 });
     save();
+    checkpoint();
     await runGit(["worktree", "add", "--detach", job.worktreeRoot, job.baseCommit], {
       cwd: repo.root, abortSignal: signal, disableHooks: true, enableLongPaths: true
     });

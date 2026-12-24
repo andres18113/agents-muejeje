@@ -23,7 +23,7 @@ const ALLOWED_CONTROL_BYTES = new Set([0x09, 0x0a, 0x0d]);
 
 const DIFFABLE_EXTENSIONS = new Set([
   ".cjs", ".css", ".html", ".js", ".json", ".md", ".mjs",
-  ".ps1", ".ts", ".txt", ".yaml", ".yml"
+  ".py", ".svg", ".ts", ".txt", ".yaml", ".yml"
 ]);
 const DIFFABLE_NAMES = new Set([".gitattributes", ".gitignore", ".npmrc"]);
 

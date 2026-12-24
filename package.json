@@ -12,10 +12,11 @@
     "prepare": "node scripts/prepare-plugin.mjs",
     "recover": "node scripts/recover.mjs",
     "check:text": "node scripts/check-text-files.mjs",
-    "check": "npm run check:text && node --check src/index.mjs",
-    "test": "node --test \"tests/*.test.mjs\"",
+    "check": "npm run check:text && node scripts/release.mjs",
+    "test": "node scripts/release.mjs && node --test \"tests/*.test.mjs\"",
     "test:plugin": "node --test tests/native-plugin.test.mjs",
-    "ci": "npm run check && npm test",
+    "diagnose": "node scripts/diagnose.mjs",
+    "ci": "npm run check:text && npm test",
     "bench:context": "node scripts/benchmark-context.mjs"
   },
   "dependencies": {

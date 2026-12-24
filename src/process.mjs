@@ -1,5 +1,10 @@
+import { delimiter, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { superviseWindowsProvider } from "./supervised-process.mjs";
+
+const localBin = fileURLToPath(new URL("../node_modules/.bin", import.meta.url));
 
 const common = [
   "PATH", "PATHEXT", "SystemRoot", "WINDIR", "COMSPEC", "HOME", "USERPROFILE",
@@ -16,6 +21,9 @@ export function environment(provider) {
   for (const name of common.concat(keys)) {
     if (process.env[name]) env[name] = process.env[name];
   }
+  // npm puts the SDK dependency's shim ahead of the user's CLI. The
+  // platform binary is intentionally absent after npm ci --omit=optional.
+  if (env.PATH) env.PATH = env.PATH.split(delimiter).filter(dir => relative(localBin, dir) !== "").join(delimiter);
   return env;
 }
 
@@ -47,20 +55,19 @@ export function launch(provider, args, cwd) {
   child.stdin.on("error", error => {
     failure ??= new Error(`${provider} stdin closed (${error.code})`);
   });
+  const stopWindows = windows && superviseWindowsProvider(child, {
+    spawnTerminator: (_, args, options) => spawn(join(process.env.SystemRoot, "System32", "taskkill.exe"), args, options)
+  });
+  let helperClosed;
   let closing = false;
   const closed = new Promise(resolve => child.once("close", (code, signal) => {
-    resolve({ code, signal, failure });
+    resolve(Promise.resolve(helperClosed).then(() => ({ code, signal, failure })));
   }));
   function stop() {
     if (closing || !child.pid || child.exitCode !== null || child.signalCode !== null) return;
     closing = true;
     if (windows) {
-      const taskkill = join(process.env.SystemRoot, "System32", "taskkill.exe");
-      const helper = spawn(taskkill, ["/pid", String(child.pid), "/T", "/F"], {
-        windowsHide: true, stdio: "ignore"
-      });
-      helper.on("error", () => child.kill());
-      helper.on("close", code => { if (code) child.kill(); });
+      helperClosed = stopWindows();
     } else {
       try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill(); }
     }

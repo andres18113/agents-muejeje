@@ -1,3 +1,4 @@
+import { finalMessage } from "./codex-message.mjs";
 import { usage } from "../usage.mjs";
 import { VERSION } from "../version.mjs";
 import { launch, readMessages } from "../process.mjs";
@@ -93,14 +94,16 @@ export async function inspectCodex(cwd, signal) {
 }
 
 export async function runCodex(ctx, { cwd, goal, model, effort, access, sessionId }) {
+  ctx.checkpoint();
   const client = connect(cwd);
-  ctx.child(client.pid, client.stop);
   try {
+    ctx.child(client.pid, client.stop);
     await client.initialize();
+    ctx.checkpoint();
     const thread = await client.request(sessionId ? "thread/resume" : "thread/start", {
       threadId: sessionId, cwd, model, sandbox: access, approvalPolicy: "never"
     });
-    ctx.signal.throwIfAborted();
+    ctx.checkpoint();
     const threadId = thread.thread.id;
     if (!threadId || (sessionId && threadId !== sessionId)) throw new Error("Unexpected Codex thread ID");
     const expected = access === "read-only" ? "readOnly" : "workspaceWrite";
@@ -116,10 +119,14 @@ export async function runCodex(ctx, { cwd, goal, model, effort, access, sessionI
       if (early.length >= 256) throw new Error("Too many events before turn/start confirmation");
       early.push([method, params]);
     };
+    ctx.checkpoint();
     const { turn } = await client.request("turn/start", { threadId, input: input(goal), model, effort });
     const turnId = turn.id;
     if (!turnId) throw new Error("Missing Codex turn ID");
-    ctx.steer = text => client.request("turn/steer", { threadId, expectedTurnId: turnId, input: input(text) });
+    ctx.steer = text => {
+      ctx.checkpoint();
+      return client.request("turn/steer", { threadId, expectedTurnId: turnId, input: input(text) });
+    };
     ctx.interrupt = async () => {
       const fallback = setTimeout(client.stop, 2000);
       client.closed.then(() => clearTimeout(fallback));
@@ -136,13 +143,15 @@ export async function runCodex(ctx, { cwd, goal, model, effort, access, sessionI
         } else if (method === "item/started") {
           ctx.event("item", params.item.type);
         } else if (method === "item/completed" && params.item.type === "agentMessage") {
-          lastMessage = params.item.text;
-          ctx.event("message", lastMessage);
+          if (finalMessage(params.item)) lastMessage = params.item.text;
+          ctx.event("message", params.item.text);
         } else if (method === "turn/completed") {
           const { status, error, items } = params.turn;
           if (status === "interrupted") ctx.cancel();
           if (status !== "completed") return reject(new Error(error?.message || status));
-          resolve(items?.findLast(item => item.type === "agentMessage")?.text ?? lastMessage ?? "");
+          const answer = items?.findLast(finalMessage)?.text ?? lastMessage;
+          if (typeof answer !== "string") return reject(new Error("Codex ended without a final message"));
+          resolve(answer);
         }
       };
       for (const event of early) client.notify(...event);

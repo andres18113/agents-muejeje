@@ -89,12 +89,12 @@ function createServer() {
     goal, cwd, provider: provider.optional(), transport: z.enum(transports).optional(),
     requires: z.array(z.enum(features)).optional(), requireSteer: z.boolean().optional(),
     access: z.enum(["read-only", "workspace-write"]).default("read-only"),
-    review: z.boolean().default(false), targetRef, ...selection, sessionId: z.uuid().optional(),
+    review: z.boolean().default(false).describe("Send repository-wide patches and changed paths for a receipt."), targetRef, ...selection, sessionId: z.uuid().optional(),
     handoff: z.strictObject({ jobId, offset: z.int().nonnegative().optional(), maxTokens }).optional(),
     waitMs: wait.default(20_000), ...output
   }, submit);
 
-  tool("compare", "Run two independent read-only Git reviews on Claude and Codex. Costs two turns. Poll part for evidence.", {
+  tool("compare", "Send repository-wide patches and changed paths to Claude and Codex for independent reviews. Costs two turns. Poll part for evidence.", {
     goal, cwd, targetRef, claude: z.strictObject(selection).optional(), codex: z.strictObject(selection).optional(),
     waitMs: wait.default(20_000), ...output
   }, (args, signal, progress) => submit({ ...args, comparison: true, review: true, access: "read-only" }, signal, progress));
